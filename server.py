@@ -52,10 +52,10 @@ import qrcode  # noqa: E402
 import uvicorn  # noqa: E402
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect  # noqa: E402
 from fastapi.responses import FileResponse, RedirectResponse  # noqa: E402
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 from uvicorn.protocols.http.h11_impl import H11Protocol  # noqa: E402
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 PORT = 8765
 PAGE = Path(__file__).parent / "index.html"
@@ -425,7 +425,8 @@ def network_info(ip: str) -> dict | None:
 
 SCREEN_FPS = 15           # defaults; a phone may ask for 1 to 30 frames a second...
 SCREEN_QUALITY = 60       # ...and JPEG quality 20 to 90
-SCREEN_MAX_SIDE = 1920    # larger screens are shrunk to this before sending
+SCREEN_SHRINK = 2         # picture size: 1 = full, 2 = half (default), 4 = quarter
+SCREEN_MAX_SIDE = 1920    # anything still larger than this is shrunk before sending
 ASK_SECONDS = 60          # how long "may this phone see the screen?" waits for an answer
 
 Grabber = getattr(mss, "MSS", None) or mss.mss
@@ -436,13 +437,45 @@ screen_asks = {}          # phone id -> {"since", "sockets": {ws: settings}} wai
 
 
 def screen_settings(words: list) -> tuple:
-    """(fps, quality, monitor) as the phone asked, kept within sensible limits."""
+    """(fps, quality, monitor, shrink) as the phone asked, kept within sensible limits."""
     def number(position, default, low, high):
         try:
             return min(max(int(words[position]), low), high)
         except (IndexError, ValueError):
             return default
-    return number(0, SCREEN_FPS, 1, 30), number(1, SCREEN_QUALITY, 20, 90), number(2, 1, 1, 16)
+    shrink = number(3, SCREEN_SHRINK, 1, 4)
+    if shrink not in (1, 2, 4):
+        shrink = SCREEN_SHRINK
+    return number(0, SCREEN_FPS, 1, 30), number(1, SCREEN_QUALITY, 20, 90), number(2, 1, 1, 16), shrink
+
+
+class _CursorInfo(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint), ("flags", ctypes.c_uint), ("handle", ctypes.c_void_p),
+                ("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+
+def cursor_position() -> tuple | None:
+    """Where the mouse pointer is, in real screen pixels. None while Windows is
+    hiding it, for example over a full-screen video."""
+    info = _CursorInfo()
+    info.size = ctypes.sizeof(info)
+    if not user32.GetCursorInfo(ctypes.byref(info)) or not info.flags & 1:  # 1 = CURSOR_SHOWING
+        return None
+    return info.x, info.y
+
+
+# The outline of a mouse arrow 19 units tall, with its tip at (0, 0).
+ARROW = [(0, 0), (0, 16), (4, 12.5), (7, 19), (9.5, 18), (6.5, 11.5), (11.5, 11.5)]
+
+
+def draw_pointer(image: Image.Image, x: float, y: float) -> None:
+    """Draw a mouse arrow with its tip at (x, y). Screen captures do not include
+    the pointer, so it is added to each frame. It is drawn larger than the real
+    one, relative to the picture, so that it can be found on a phone."""
+    size = max(14, image.height * 45 // 1000)
+    unit = size / 19
+    outline = [(x + ax * unit, y + ay * unit) for ax, ay in ARROW]
+    ImageDraw.Draw(image).polygon(outline, fill="white", outline="black", width=max(1, size // 12))
 
 
 class Share:
@@ -451,7 +484,7 @@ class Share:
     def __init__(self, ws: WebSocket, phone_id: str, settings: tuple) -> None:
         self.ws = ws
         self.phone_id = phone_id
-        self.fps, self.quality, self.monitor = settings
+        self.fps, self.quality, self.monitor, self.shrink = settings
         self.active = True
         self.area = None                    # (left, top, width, height) being sent, in real screen pixels
         self.stopping = threading.Event()
@@ -478,20 +511,31 @@ class Share:
                     index = min(self.monitor, len(monitors))
                     area = monitors[index - 1]
                     self.area = (area["left"], area["top"], area["width"], area["height"])
-                    describing = (index, self.fps, self.quality)
+                    describing = (index, self.fps, self.quality, self.shrink)
                     if describing != told:  # tell the phone what it is about to look at
                         told = describing
                         self.tell({
                             "screen": "on", "monitor": index, "fps": self.fps, "quality": self.quality,
+                            "shrink": self.shrink,
                             "monitors": [{"id": i + 1, "width": m["width"], "height": m["height"]}
                                          for i, m in enumerate(monitors)],
                         })
 
                     shot = grabber.grab(area)
                     grabbed = perf_counter()
+                    pointer = cursor_position()
                     image = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+                    if self.shrink > 1:  # half or quarter size: far less to encode and send
+                        image = image.reduce(self.shrink)
                     if max(image.size) > SCREEN_MAX_SIDE:
                         image.thumbnail((SCREEN_MAX_SIDE, SCREEN_MAX_SIDE), Image.BILINEAR)
+                    if pointer:
+                        # Where the pointer is on this monitor, as a share of its width
+                        # and height, so it lands right whatever size the picture is.
+                        across = (pointer[0] - area["left"]) / area["width"]
+                        down = (pointer[1] - area["top"]) / area["height"]
+                        if 0 <= across < 1 and 0 <= down < 1:
+                            draw_pointer(image, across * image.width, down * image.height)
                     jpeg = io.BytesIO()
                     image.save(jpeg, "JPEG", quality=self.quality)
                     encoded = perf_counter()
@@ -561,7 +605,7 @@ class Share:
 
 
 async def screen_command(ws: WebSocket, phone_id: str, words: list) -> None:
-    """ "screen on <fps> <quality> <monitor>" or "screen off", from a paired phone."""
+    """ "screen on <fps> <quality> <monitor> <shrink>" or "screen off", from a paired phone."""
     if words[:1] == ["off"]:
         forget_screen(ws, phone_id)
         return
@@ -571,7 +615,7 @@ async def screen_command(ws: WebSocket, phone_id: str, words: list) -> None:
 
     share = shares.get(ws)
     if share:  # already watching: just a change of settings
-        share.fps, share.quality, share.monitor = settings
+        share.fps, share.quality, share.monitor, share.shrink = settings
         return
 
     with lock:

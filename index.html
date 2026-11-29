@@ -361,24 +361,33 @@
     flex: 1 1 0;
     height: 40px;
     min-width: 0;
-    padding: 0 10px;
+    padding: 0 2px 0 8px;
     border: 0;
     border-radius: 12px;
     background: var(--key);
     box-shadow: inset 0 1px 0 var(--key-top);
     color: var(--ink);
     font: inherit;
-    font-size: 14px;
-  }
-  .screen-bar span {
-    min-width: 3.6em;
-    text-align: right;
-    margin-left: auto;
     font-size: 13px;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink-dim);
-    white-space: nowrap;
   }
+  .screen-bar #screen-monitor { flex-grow: 1.35; } /* "Screen 1" is the longest label */
+
+  /* Frames a second and Mbit/s, in the corner of the picture */
+  .screen-rate {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgb(8 6 12 / 0.72);
+    color: var(--ink);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .screen-rate:empty { display: none; }
   .screen-view {
     position: relative;
     flex: 1;
@@ -395,8 +404,7 @@
   }
   .screen-view img {
     display: block;
-    max-width: 100%;
-    max-height: 100%;
+    flex: none; /* its size is set in the script, to fill the frame at any picture size */
     transform-origin: 0 0;
     pointer-events: none;
     -webkit-user-drag: none;
@@ -431,7 +439,7 @@
     .remote.wide .tabs button { height: 30px; }
     .remote.wide .screen { flex-direction: row; }
     .remote.wide .screen-bar { flex-direction: column; align-items: stretch; width: 108px; }
-    .remote.wide .screen-bar span { margin: auto 0 0; text-align: center; }
+    .remote.wide .screen-bar select { flex: none; }
   }
 
   /* PIN screen: shown instead of the tabs until the laptop accepts the PIN */
@@ -605,9 +613,14 @@
         <option value="60" selected>Medium</option>
         <option value="80">High</option>
       </select>
-      <span id="screen-rate"></span>
+      <select id="screen-size" aria-label="Picture size">
+        <option value="1">Full</option>
+        <option value="2" selected>Half</option>
+        <option value="4">Quarter</option>
+      </select>
     </div>
     <div class="screen-view" id="screen-view">
+      <span class="screen-rate" id="screen-rate"></span>
       <img id="screen-image" alt="The laptop's screen" draggable="false" hidden>
       <div class="screen-note" id="screen-note">
         <p id="screen-note-text"></p>
@@ -996,14 +1009,16 @@
   const monitorPick = document.getElementById("screen-monitor");
   const fpsPick = document.getElementById("screen-fps");
   const qualityPick = document.getElementById("screen-quality");
+  const sizePick = document.getElementById("screen-size");
 
   let screenWanted = false;   // the Screen tab is the one showing
   let frameUrl = null;
-  let framesThisSecond = 0;
+  let framesThisSecond = 0, bytesThisSecond = 0;
+  let fitted = "";            // the frame and picture shape the picture was last sized for
   let zoom = 1, panX = 0, panY = 0; // on this phone only; nothing changes on the laptop
 
-  // Frame rate and quality are remembered on this phone.
-  for (const [pick, key] of [[fpsPick, "screen-fps"], [qualityPick, "screen-quality"]]) {
+  // Frame rate, quality and picture size are remembered on this phone.
+  for (const [pick, key] of [[fpsPick, "screen-fps"], [qualityPick, "screen-quality"], [sizePick, "screen-size"]]) {
     try {
       const saved = localStorage.getItem(key);
       if ([...pick.options].some((o) => o.value === saved)) pick.value = saved;
@@ -1034,7 +1049,8 @@
   // Frames are only sent while this tab is open and the page is on screen.
   function askForScreen() {
     if (!screenWanted || document.hidden) return;
-    const sent = send(`screen on ${fpsPick.value} ${qualityPick.value} ${monitorPick.value || 1}`);
+    const sent = send(
+      `screen on ${fpsPick.value} ${qualityPick.value} ${monitorPick.value || 1} ${sizePick.value}`);
     if (!sent) showScreenNote("Not connected to the laptop.", false);
     else if (screenImage.hidden) showScreenNote("Asking the laptop…", false);
   }
@@ -1082,6 +1098,8 @@
       if (frameUrl) URL.revokeObjectURL(frameUrl);
       frameUrl = url;
       framesThisSecond++;
+      bytesThisSecond += blob.size;
+      fitPicture();
       send("f");
     };
     screenImage.onerror = () => send("f");
@@ -1091,9 +1109,27 @@
   }
 
   setInterval(() => {
-    if (screenWanted && !screenImage.hidden) screenRate.textContent = `${framesThisSecond} fps`;
-    framesThisSecond = 0;
+    if (screenWanted && !screenImage.hidden) {
+      const mbit = (bytesThisSecond * 8 / 1e6).toFixed(1);
+      screenRate.textContent = `${framesThisSecond} fps · ${mbit} Mbit/s`;
+    }
+    framesThisSecond = bytesThisSecond = 0;
   }, 1000);
+
+  // Make the picture as large as fits in its frame, whatever size it was sent
+  // at. A quarter-size picture is drawn just as big as a full-size one, only
+  // less sharp, so a tap on a given spot means the same spot at every size.
+  function fitPicture() {
+    const viewW = screenView.clientWidth, viewH = screenView.clientHeight;
+    const shape = screenImage.naturalWidth / screenImage.naturalHeight;
+    const key = `${viewW} ${viewH} ${shape}`;
+    if (!shape || key === fitted) return;
+    fitted = key;
+    const width = Math.min(viewW, viewH * shape);
+    screenImage.style.width = `${width}px`;
+    screenImage.style.height = `${width / shape}px`;
+    applyZoom();
+  }
 
   // Zoom and pan move the picture inside its frame on the phone.
   function applyZoom() {
@@ -1113,7 +1149,7 @@
     panX = panY = 0;
     screenImage.style.transform = "";
   }
-  window.addEventListener("resize", () => { if (screenWanted) applyZoom(); });
+  window.addEventListener("resize", () => { if (screenWanted) fitPicture(); });
 
   // Which spot of the laptop's screen is under this point of the phone's screen?
   // Answered as 0-10000 across and down the picture, so it does not matter how

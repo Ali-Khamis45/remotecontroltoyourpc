@@ -125,13 +125,30 @@ Tapping twice quickly is a double click. Turn the phone sideways for a bigger pi
 
 **While it is on**, a red bar across the top of the window says "Screen is being shared with *phone*", and the window's title on the taskbar reads "Sharing screen". **Stop** ends it at once and takes the permission back. Sharing also ends when the phone leaves the Screen tab or disconnects.
 
-**Settings**, at the top of the tab: frame rate (5 to 30, default 15), quality (Low, Medium, High; default Medium), and which monitor to show if the PC has more than one.
+**Settings**, at the top of the tab, remembered on the phone:
 
-**Clicks land on the right spot** whatever Windows display scaling you use (125%, 150%), however far you have zoomed, and on any monitor.
+- **Screen** — which monitor to show. Only appears if the PC has more than one.
+- **Frame rate** — 5 to 30 frames a second. Default 15.
+- **Quality** — Low, Medium or High (JPEG quality 40, 60, 80). Default Medium.
+- **Size** — Full, Half or Quarter of the screen's resolution. Default Half. The picture is drawn just as large on the phone at every size; smaller sizes are less sharp but need far less Wi-Fi.
 
-**Speed.** On a laptop with a 1920×1080 screen, sending to a browser on the same machine: 15 frames a second at the default settings, about 40 ms from capture to picture, about 25 Mbit/s. Asking for 30 reached about 25. Over Wi-Fi to a phone it will be slower and depends on your Wi-Fi. The PC only sends a frame after the phone has shown the previous one, so a slow connection lowers the frame rate instead of making the picture fall behind. If it stutters, choose a lower frame rate or Low quality.
+The corner of the picture shows the frame rate and data rate you are actually getting, for example "15 fps · 4.6 Mbit/s".
 
-Not included: the mouse pointer is not drawn in the picture, there is no sound, and there is no dragging on this tab (use the Touchpad tab).
+**The mouse pointer is drawn into the picture** at its real position, a little larger than life so it can be found on a small screen. It is left out while Windows is hiding it, for example over a full-screen video.
+
+**Clicks land on the right spot** whatever picture size you choose, whatever Windows display scaling you use (125%, 150%), however far you have zoomed, and on any monitor.
+
+**Speed.** Measured on a laptop with a 1920×1080 screen, sending to a browser on the same machine, at Medium quality:
+
+| Size | Asked for 15 fps | Asked for 30 fps | Delay |
+| --- | --- | --- | --- |
+| Half (default) | 15 fps, about 5 Mbit/s | 28 fps, about 9 Mbit/s | about 30 ms |
+| Full | 15 fps, about 12 Mbit/s | 26 fps, about 37 Mbit/s | 33 to 39 ms |
+| Quarter | 15 fps, about 1.5 Mbit/s | 28 fps, about 4 Mbit/s | about 29 ms |
+
+The delay is from capturing the screen until the picture is drawn. The data rate depends on what is on the screen: a busy screen at Full size can need twice as much. Over Wi-Fi to a phone it will be slower and depends on your Wi-Fi. The PC only sends a frame after the phone has shown the previous one, so a slow connection lowers the frame rate instead of making the picture fall behind. If it stutters, choose Quarter size or a lower frame rate.
+
+Not included: there is no sound, and there is no dragging on this tab (use the Touchpad tab).
 
 ## Networks
 
@@ -166,7 +183,8 @@ Look at the PC window first. Under the checkboxes it says what the last phone di
 - **Dot is green but back/forward/fullscreen do nothing.** Those are ordinary key presses and go to whichever window is focused. Click on the video on the PC once.
 - **Clicks and keys do nothing in some windows.** Programs running as administrator, and Windows' own permission prompts, ignore input from ordinary programs.
 - **The Screen tab stays on "Waiting".** The question is in the PC window. Click Allow.
-- **The picture stutters.** Choose a lower frame rate or Low quality, and move closer to the router.
+- **The picture stutters.** Choose Quarter size or a lower frame rate at the top of the Screen tab, and move closer to the router.
+- **Small text in the picture is hard to read.** Choose Full size and pinch to zoom in.
 - **Antivirus complains about the .exe.** Programs packaged this way are sometimes flagged by mistake, more so because this one presses keys and moves the mouse. You can check the download against its checksum, or run from source instead.
 
 ## Security
