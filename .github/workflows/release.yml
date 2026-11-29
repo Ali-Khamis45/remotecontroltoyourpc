@@ -1,0 +1,89 @@
+# Builds PhoneRemote.exe and publishes it on the Releases page whenever a
+# version tag such as v1.0.0 is pushed:
+#
+#   git tag v1.0.1
+#   git push origin v1.0.1
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write # needed to create the release; nothing else is granted
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements.txt pyinstaller==6.22.3
+
+      - name: Build PhoneRemote.exe
+        run: >
+          python -m PyInstaller --noconfirm --clean --onefile --windowed
+          --name PhoneRemote --add-data "index.html;." app.py
+
+      # Start the built .exe (on this machine only, with a throwaway data
+      # folder) and make sure it really serves the phone page over HTTPS.
+      - name: Check that the .exe starts
+        shell: pwsh
+        run: |
+          $env:PHONE_REMOTE_LOCAL_ONLY = "1"
+          $env:PHONE_REMOTE_DATA_DIR = Join-Path $env:RUNNER_TEMP "phoneremote-data"
+          $app = Start-Process -FilePath dist\PhoneRemote.exe -PassThru
+          $page = $null
+          foreach ($try in 1..60) {
+            Start-Sleep -Seconds 1
+            try {
+              $page = Invoke-WebRequest -Uri https://127.0.0.1:8765/ -SkipCertificateCheck -TimeoutSec 3
+              break
+            } catch { }
+          }
+          Get-Process PhoneRemote -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not $page) { throw "PhoneRemote.exe did not answer on https://127.0.0.1:8765 within 60 seconds" }
+          if ($page.Content -notmatch 'id="pin-form"') { throw "PhoneRemote.exe answered, but not with the phone page" }
+          if (-not (Test-Path (Join-Path $env:PHONE_REMOTE_DATA_DIR "cert.pem"))) { throw "no certificate was created on first run" }
+          Write-Host "PhoneRemote.exe started, made its certificate and served the phone page."
+
+      - name: Write the SHA256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist\PhoneRemote.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path dist\PhoneRemote.exe.sha256 -Value "$hash  PhoneRemote.exe" -Encoding ascii
+          "SHA256=$hash" >> $env:GITHUB_ENV
+          Write-Host "SHA256: $hash"
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @"
+          ## Download
+
+          **[PhoneRemote.exe](https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/PhoneRemote.exe)** - one file, nothing to install. Windows 10 or 11.
+
+          First run: Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**. See the [README](https://github.com/$env:GITHUB_REPOSITORY#readme) for the full first-run steps.
+
+          ## Check the download (optional)
+
+          SHA256: ``$env:SHA256``
+
+          In PowerShell, this must print the same value:
+
+              (Get-FileHash PhoneRemote.exe -Algorithm SHA256).Hash.ToLower()
+          "@
+          $notes = ($notes -split "`n" | ForEach-Object { $_ -replace '^          ', '' }) -join "`n"
+          Set-Content -Path notes.md -Value $notes -Encoding utf8
+          gh release create $env:GITHUB_REF_NAME dist/PhoneRemote.exe dist/PhoneRemote.exe.sha256 `
+            --title "Phone Remote $env:GITHUB_REF_NAME" --notes-file notes.md --verify-tag

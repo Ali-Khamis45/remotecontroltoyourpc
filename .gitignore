@@ -1,0 +1,30 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Build output (the .exe is published on the Releases page, not kept in the repo)
+build/
+dist/
+*.spec
+
+# Secrets and local settings never belong here. The app keeps its certificate,
+# key and paired phones in %LOCALAPPDATA%\PhoneRemote, outside this folder.
+# These lines are a second line of defence in case a copy lands here by mistake.
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+phones.json
+PhoneRemote/
+.env
+.env.*
+*.local.json
+
+# Editors and Windows
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

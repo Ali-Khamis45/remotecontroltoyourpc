@@ -1,0 +1,1255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b1626">
+<meta name="referrer" content="no-referrer">
+<title>Remote</title>
+<style>
+  :root {
+    --body: #1b1626;      /* handset plastic */
+    --key: #2b2439;       /* rubber key */
+    --key-edge: #120e1a;  /* shadow under a key, and recessed surfaces */
+    --key-top: #3b3250;   /* light catching the top edge */
+    --ink: #ece6f5;
+    --ink-dim: #9a90ad;
+    --play: #f2c14e;      /* the one coloured key */
+    --play-ink: #2a1f05;
+    --on: #5fd39a;
+    --off: #ef6b6b;
+  }
+
+  * { box-sizing: border-box; margin: 0; }
+
+  html, body { height: 100%; }
+
+  [hidden] { display: none !important; }
+
+  body {
+    background: var(--body);
+    color: var(--ink);
+    font-family: ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+
+  button {
+    font: inherit;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink);
+    border: 0;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid var(--play); outline-offset: 3px; }
+
+  .remote {
+    height: 100dvh;
+    max-width: 460px;
+    max-height: 900px;
+    margin: 0 auto;
+    padding: max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Connection status */
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--off);
+    box-shadow: 0 0 0 4px rgb(239 107 107 / 0.18);
+  }
+  .online .dot {
+    background: var(--on);
+    box-shadow: 0 0 0 4px rgb(95 211 154 / 0.18);
+  }
+
+  /* Tabs: a recessed slot with the selected tab raised like a key */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    padding: 6px;
+    border-radius: 18px;
+    background: var(--key-edge);
+  }
+  .tabs button {
+    height: 46px;
+    padding: 0;
+    border-radius: 13px;
+    background: transparent;
+    color: var(--ink-dim);
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+  }
+  .tabs button[aria-selected="true"] {
+    background: var(--key);
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 var(--key-top);
+  }
+
+  /* Media tab: a cross (volume up/down, seek left/right, play in the middle),
+     then a track row, then fullscreen. */
+  .keys {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(4, 1fr) 0.62fr;
+    grid-template-areas:
+      ".    volup   ."
+      "back play    forward"
+      ".    voldown ."
+      "prev mute    next"
+      "full full    full";
+    gap: 12px;
+    padding-bottom: 5px; /* room for the bottom key's edge */
+  }
+
+  .keys button {
+    background: var(--key);
+    border-radius: 22px;
+    box-shadow: inset 0 1px 0 var(--key-top), 0 5px 0 var(--key-edge);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 12px;
+    transition: transform 60ms ease-out, box-shadow 60ms ease-out, opacity 200ms;
+  }
+  .keys button:active {
+    transform: translateY(4px);
+    box-shadow: inset 0 1px 0 var(--key-top), 0 1px 0 var(--key-edge);
+  }
+
+  .keys svg {
+    width: 34px;
+    height: 34px;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 0;
+  }
+  .keys .line { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+  [data-action="volup"]      { grid-area: volup; }
+  [data-action="back"]       { grid-area: back; }
+  [data-action="playpause"]  { grid-area: play; }
+  [data-action="forward"]    { grid-area: forward; }
+  [data-action="voldown"]    { grid-area: voldown; }
+  [data-action="prev"]       { grid-area: prev; }
+  [data-action="mute"]       { grid-area: mute; }
+  [data-action="next"]       { grid-area: next; }
+  .keys [data-action="fullscreen"] { grid-area: full; flex-direction: row; gap: 12px; }
+
+  .keys [data-action="playpause"] {
+    background: var(--play);
+    color: var(--play-ink);
+    border-radius: 999px;
+    box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.45), 0 5px 0 #8a6a1c;
+  }
+  .keys [data-action="playpause"]:active {
+    box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.45), 0 1px 0 #8a6a1c;
+  }
+  .keys [data-action="playpause"] svg { width: 46px; height: 46px; }
+
+  /* Touchpad tab */
+  .touchpad {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .sensitivity {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 4px 12px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+  }
+  .sensitivity output { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .sensitivity input {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 36px;
+    margin: 0;
+    background: transparent;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .sensitivity input::-webkit-slider-runnable-track {
+    height: 10px;
+    border-radius: 5px;
+    background: var(--key-edge);
+  }
+  .sensitivity input::-moz-range-track {
+    height: 10px;
+    border-radius: 5px;
+    background: var(--key-edge);
+  }
+  .sensitivity input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 30px;
+    height: 30px;
+    margin-top: -10px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--play);
+    box-shadow: 0 3px 0 #8a6a1c;
+  }
+  .sensitivity input::-moz-range-thumb {
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--play);
+    box-shadow: 0 3px 0 #8a6a1c;
+  }
+  .sensitivity input:focus-visible { outline: 3px solid var(--play); outline-offset: 3px; }
+
+  /* The pad itself: a recessed surface, the opposite of a raised key */
+  .pad {
+    flex: 1;
+    min-height: 0;
+    border-radius: 22px;
+    background: var(--key-edge);
+    box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--key);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 18px;
+    touch-action: none;
+    transition: opacity 200ms, box-shadow 120ms;
+  }
+  .pad.touching { box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.35), inset 0 0 0 2px var(--key-top); }
+  .pad.holding { box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.35), inset 0 0 0 3px var(--play); }
+  .pad.holding .hint,
+  .pad:not(.holding) .hold-hint { display: none; }
+  .pad .hold-hint { color: var(--play); opacity: 1; }
+  .pad p {
+    font-size: 12px;
+    line-height: 1.7;
+    letter-spacing: 0.06em;
+    text-align: center;
+    color: var(--ink-dim);
+    opacity: 0.75;
+    pointer-events: none;
+  }
+
+  /* Keyboard tab. Everything sits at the top so it stays visible above the
+     phone's own keyboard. */
+  .keyboard {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .typebox {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+  .typebox input {
+    min-width: 0;
+    height: 56px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--key-edge);
+    box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--key);
+    color: var(--ink);
+    font: inherit;
+    font-size: 17px; /* 16px or more, so iPhones do not zoom in on focus */
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .typebox input::placeholder { color: var(--ink-dim); opacity: 0.8; }
+  .typebox input:focus { outline: none; box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.35), inset 0 0 0 2px var(--play); }
+  .typebox button {
+    height: 56px;
+    padding: 0 22px;
+    border-radius: 16px;
+    background: var(--play);
+    color: var(--play-ink);
+    font-size: 13px;
+    box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.45), 0 4px 0 #8a6a1c;
+    transition: opacity 200ms;
+  }
+  .typebox button:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.45), 0 1px 0 #8a6a1c; }
+
+  .shortcuts {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding-bottom: 4px;
+  }
+  .shortcuts button {
+    height: 56px;
+    border-radius: 16px;
+    background: var(--key);
+    font-size: 12px;
+    box-shadow: inset 0 1px 0 var(--key-top), 0 4px 0 var(--key-edge);
+    transition: opacity 200ms;
+  }
+  .shortcuts button:active { transform: translateY(3px); box-shadow: inset 0 1px 0 var(--key-top), 0 1px 0 var(--key-edge); }
+  .shortcuts [data-action="altf4"] { grid-column: 1 / -1; color: var(--off); }
+
+  /* "Are you sure?" before Alt+F4 */
+  dialog {
+    margin: auto;
+    width: min(340px, calc(100vw - 32px));
+    padding: 22px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--key);
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 var(--key-top), 0 20px 50px rgb(0 0 0 / 0.5);
+  }
+  dialog::backdrop { background: rgb(10 7 16 / 0.7); }
+  dialog p { font-size: 17px; line-height: 1.4; }
+  dialog form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  dialog button {
+    height: 54px;
+    border-radius: 16px;
+    background: var(--key-top);
+    font-size: 12px;
+  }
+  dialog button[value="close"] { background: var(--off); color: #2b0a0a; }
+
+  /* Screen tab: the laptop's screen, live */
+  .remote.wide { max-width: none; }  /* the picture may use the whole phone, also sideways */
+  .screen {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .screen-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .screen-bar select {
+    flex: 1 1 0;
+    height: 40px;
+    min-width: 0;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--key);
+    box-shadow: inset 0 1px 0 var(--key-top);
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+  }
+  .screen-bar span {
+    min-width: 3.6em;
+    text-align: right;
+    margin-left: auto;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-dim);
+    white-space: nowrap;
+  }
+  .screen-view {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 16px;
+    background: #08060c;
+    box-shadow: inset 0 0 0 1px var(--key);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    transition: opacity 200ms;
+  }
+  .screen-view img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    transform-origin: 0 0;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+  .screen-note {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px;
+    text-align: center;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink-dim);
+  }
+  .screen-note button {
+    height: 48px;
+    padding: 0 22px;
+    border-radius: 14px;
+    background: var(--play);
+    color: var(--play-ink);
+    font-size: 13px;
+  }
+  @media (orientation: landscape) and (max-height: 520px) {
+    /* Phone held sideways: give the picture the room. */
+    .remote.wide { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
+    .remote.wide .status { display: none; }
+    .remote.wide .tabs { padding: 3px; }
+    .remote.wide .tabs button { height: 30px; }
+    .remote.wide .screen { flex-direction: row; }
+    .remote.wide .screen-bar { flex-direction: column; align-items: stretch; width: 108px; }
+    .remote.wide .screen-bar span { margin: auto 0 0; text-align: center; }
+  }
+
+  /* PIN screen: shown instead of the tabs until the laptop accepts the PIN */
+  .pin-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    padding-top: 8vh;
+    text-align: center;
+  }
+  .remote:not(.locked) .pin-screen,
+  .remote.locked .tabs,
+  .remote.locked [role="tabpanel"] { display: none !important; }
+
+  .pin-screen label { font-size: 18px; line-height: 1.4; }
+  .pin-screen input {
+    height: 76px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--key-edge);
+    box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.35), inset 0 0 0 1px var(--key);
+    color: var(--play);
+    font: inherit;
+    font-size: 36px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em; /* balances the trailing letter-spacing so digits sit centred */
+    text-align: center;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .pin-screen input:focus { outline: none; box-shadow: inset 0 3px 0 rgb(0 0 0 / 0.35), inset 0 0 0 2px var(--play); }
+  .pin-screen input::placeholder { color: var(--key-top); }
+  .pin-screen p { min-height: 1.4em; font-size: 15px; line-height: 1.4; color: var(--off); }
+  .pin-screen button {
+    height: 60px;
+    border-radius: 18px;
+    background: var(--play);
+    color: var(--play-ink);
+    font-size: 14px;
+    box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.45), 0 4px 0 #8a6a1c;
+  }
+  .pin-screen button:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.45), 0 1px 0 #8a6a1c; }
+
+  /* While disconnected the controls do nothing, so they look that way. */
+  .remote:not(.online) .keys button,
+  .remote:not(.online) .pad,
+  .remote:not(.online) .typebox button,
+  .remote:not(.online) .shortcuts button,
+  .remote:not(.online) .screen-view { opacity: 0.4; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .keys button, .pad, .typebox button, .shortcuts button { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main class="remote" id="remote">
+  <div class="status" role="status">
+    <span class="dot"></span>
+    <span id="status-text">Connecting…</span>
+  </div>
+
+  <form class="pin-screen" id="pin-form">
+    <label for="pin-input">Scan the QR code in the laptop's window, or enter the 6-digit PIN shown there</label>
+    <input id="pin-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6"
+           autocomplete="off" placeholder="000000">
+    <p id="pin-error" role="alert"></p>
+    <button type="submit">Connect</button>
+  </form>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-media" aria-controls="panel-media" aria-selected="true">Media</button>
+    <button role="tab" id="tab-touchpad" aria-controls="panel-touchpad" aria-selected="false">Touchpad</button>
+    <button role="tab" id="tab-keyboard" aria-controls="panel-keyboard" aria-selected="false">Keyboard</button>
+    <button role="tab" id="tab-screen" aria-controls="panel-screen" aria-selected="false">Screen</button>
+  </div>
+
+  <div class="keys" id="panel-media" role="tabpanel" aria-labelledby="tab-media">
+    <button data-action="volup">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="line" d="M16 12h6M19 9v6"/></svg>
+      Vol up
+    </button>
+
+    <button data-action="back">
+      <svg viewBox="0 0 24 24"><path d="M12 6v12l-9-6zM22 6v12l-9-6z"/></svg>
+      Back 10s
+    </button>
+
+    <button data-action="playpause" aria-label="Play or pause">
+      <svg viewBox="0 0 24 24"><path d="M3 5v14l10-7z"/><rect x="15" y="5" width="2.6" height="14" rx="1"/><rect x="19.4" y="5" width="2.6" height="14" rx="1"/></svg>
+    </button>
+
+    <button data-action="forward">
+      <svg viewBox="0 0 24 24"><path d="M2 6v12l9-6zM12 6v12l9-6z"/></svg>
+      Fwd 10s
+    </button>
+
+    <button data-action="voldown">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="line" d="M16 12h6"/></svg>
+      Vol down
+    </button>
+
+    <button data-action="prev">
+      <svg viewBox="0 0 24 24"><rect x="4" y="6" width="2.6" height="12" rx="1"/><path d="M20 6v12L8.5 12z"/></svg>
+      Previous
+    </button>
+
+    <button data-action="mute">
+      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="line" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg>
+      Mute
+    </button>
+
+    <button data-action="next">
+      <svg viewBox="0 0 24 24"><path d="M4 6v12l11.5-6z"/><rect x="17.4" y="6" width="2.6" height="12" rx="1"/></svg>
+      Next
+    </button>
+
+    <button data-action="fullscreen">
+      <svg viewBox="0 0 24 24"><path class="line" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+      Fullscreen
+    </button>
+  </div>
+
+  <div class="touchpad" id="panel-touchpad" role="tabpanel" aria-labelledby="tab-touchpad" hidden>
+    <div class="sensitivity">
+      <label for="sensitivity">Sensitivity</label>
+      <output id="sensitivity-value" for="sensitivity"></output>
+      <input id="sensitivity" type="range" min="0.5" max="5" step="0.1" value="2">
+    </div>
+
+    <div class="pad" id="pad" aria-label="Touchpad">
+      <p class="hint">Drag to move · Tap to click<br>Press and hold, then drag, to drag something<br>Two fingers: tap to right click, drag to scroll</p>
+      <p class="hold-hint">Holding — drag, then lift to let go</p>
+    </div>
+  </div>
+
+  <div class="keyboard" id="panel-keyboard" role="tabpanel" aria-labelledby="tab-keyboard" hidden>
+    <form class="typebox" id="type-form">
+      <input id="type-input" type="text" dir="auto" placeholder="Type here, then send"
+             aria-label="Text to type on the laptop"
+             autocomplete="off" autocapitalize="off" enterkeyhint="send">
+      <button type="submit">Send</button>
+    </form>
+
+    <div class="shortcuts">
+      <button data-action="backspace">Backspace</button>
+      <button data-action="space">Space</button>
+      <button data-action="enter">Enter</button>
+      <button data-action="esc">Esc</button>
+      <button data-action="tab">Tab</button>
+      <button data-action="alttab">Alt+Tab</button>
+      <button data-action="altf4">Alt+F4 · Close window</button>
+    </div>
+  </div>
+
+  <div class="screen" id="panel-screen" role="tabpanel" aria-labelledby="tab-screen" hidden>
+    <div class="screen-bar">
+      <select id="screen-monitor" aria-label="Which screen" hidden></select>
+      <select id="screen-fps" aria-label="Frames per second">
+        <option value="5">5 fps</option>
+        <option value="10">10 fps</option>
+        <option value="15" selected>15 fps</option>
+        <option value="20">20 fps</option>
+        <option value="30">30 fps</option>
+      </select>
+      <select id="screen-quality" aria-label="Picture quality">
+        <option value="40">Low</option>
+        <option value="60" selected>Medium</option>
+        <option value="80">High</option>
+      </select>
+      <span id="screen-rate"></span>
+    </div>
+    <div class="screen-view" id="screen-view">
+      <img id="screen-image" alt="The laptop's screen" draggable="false" hidden>
+      <div class="screen-note" id="screen-note">
+        <p id="screen-note-text"></p>
+        <button type="button" id="screen-retry" hidden>Ask again</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<dialog id="confirm-close">
+  <p>Close the window that is in focus on the laptop?</p>
+  <form method="dialog">
+    <button value="cancel">Cancel</button>
+    <button value="close">Close window</button>
+  </form>
+</dialog>
+
+<script>
+  const remote = document.getElementById("remote");
+  const statusText = document.getElementById("status-text");
+
+  /* ---------- Connection and pairing ---------- */
+
+  // Close codes the laptop uses when it turns a phone away.
+  const NOT_ACCEPTED = 4401;    // unknown token, used QR code or wrong PIN
+  const NEW_PHONES_OFF = 4403;  // "Allow new phones" is off on the laptop
+  const PIN_LOCKED = 4429;      // too many wrong PINs
+
+  let ws = null;
+  let signedIn = false;         // the laptop has accepted this phone on this connection
+  let retryTimer = null;
+
+  const pinForm = document.getElementById("pin-form");
+  const pinInput = document.getElementById("pin-input");
+  const pinError = document.getElementById("pin-error");
+
+  // Once paired, the laptop gives this phone a long random token of its own.
+  // It is kept on this phone and shown to the laptop on every connection.
+  let token = null;
+  try {
+    token = localStorage.getItem("token");
+    localStorage.removeItem("pin"); // left over from older versions
+  } catch {}
+
+  // The laptop's QR code carries a one-time pairing code after the "#".
+  // Browsers never send that part of an address to a server. Take it out of
+  // the address bar straight away so it is not bookmarked or shared.
+  let qrCode = new URLSearchParams(location.hash.slice(1)).get("pair");
+  if (location.hash) history.replaceState(null, "", location.pathname);
+
+  let typedPin = null;
+  let offered = null;           // what the current connection showed the laptop
+
+  function setOnline(online) {
+    remote.classList.toggle("online", online);
+    statusText.textContent = online ? "Connected" : "Disconnected — retrying";
+  }
+
+  function askToPair(message) {
+    remote.classList.add("locked");
+    remote.classList.remove("online");
+    statusText.textContent = "Not paired";
+    pinError.textContent = message;
+    pinInput.value = "";
+  }
+
+  pinForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const typed = pinInput.value.trim();
+    if (!/^\d{6}$/.test(typed)) {
+      pinError.textContent = "The PIN is 6 digits.";
+      return;
+    }
+    typedPin = typed;
+    pinError.textContent = "";
+    statusText.textContent = "Checking PIN…";
+    connect();
+  });
+
+  function connect() {
+    clearTimeout(retryTimer);
+    if (ws && ws.readyState <= WebSocket.OPEN) return; // already connecting or open
+
+    // Best proof first: this phone's own token, then a scanned code, then a typed PIN.
+    if (token) offered = { token };
+    else if (qrCode) offered = { pair: qrCode };
+    else if (typedPin) offered = { pin: typedPin };
+    else {
+      if (!remote.classList.contains("locked")) askToPair("");
+      return;
+    }
+    qrCode = typedPin = null;
+
+    // Nothing secret goes in the address: it is sent as the first message.
+    const socket = new WebSocket(`wss://${location.host}/ws`);
+    const showed = offered;
+    ws = socket;
+    signedIn = false;
+    socket.onopen = () => socket.send(JSON.stringify(showed));
+    socket.binaryType = "blob";
+    socket.onmessage = (e) => {
+      if (signedIn) { fromLaptop(e.data); return; }
+      let answer = {};
+      try { answer = JSON.parse(e.data); } catch {}
+      if (!answer.ok) return;
+      if (answer.token) { // just paired: remember this phone's token
+        token = answer.token;
+        try { localStorage.setItem("token", token); } catch {}
+      }
+      signedIn = true;
+      pinInput.blur();
+      remote.classList.remove("locked");
+      setOnline(true);
+      askForScreen(); // picks up where it left off if the Screen tab is open
+    };
+    socket.onclose = (e) => {
+      if (ws !== socket) return;
+      const wasSignedIn = signedIn;
+      signedIn = false;
+      setOnline(false);
+      holding = false; // the laptop lets go of the mouse button by itself
+      pad.classList.remove("holding");
+      if (screenWanted) { dropFrame(); showScreenNote("Not connected to the laptop.", false); }
+
+      if (e.code === NOT_ACCEPTED) {
+        if (showed.token || wasSignedIn) { // revoked on the laptop
+          token = null;
+          try { localStorage.removeItem("token"); } catch {}
+          askToPair("This phone is no longer paired with the laptop. Scan the code in its window, or enter the PIN.");
+        } else if (showed.pair) {
+          askToPair("That code has already been used. Scan the code in the laptop's window again, or enter the PIN.");
+        } else {
+          askToPair("Wrong PIN. Check the laptop and try again.");
+        }
+      } else if (e.code === NEW_PHONES_OFF) {
+        askToPair("The laptop is not accepting new phones. Tick \"Allow new phones\" in its window, then try again.");
+      } else if (e.code === PIN_LOCKED) {
+        askToPair("Too many wrong tries. Wait 5 minutes, then enter the new PIN shown on the laptop.");
+      } else {
+        // The connection dropped without an answer. Offer the same code or PIN again.
+        if (!wasSignedIn && showed.pair) qrCode = showed.pair;
+        if (!wasSignedIn && showed.pin) typedPin = showed.pin;
+        retryTimer = setTimeout(connect, 1000);
+      }
+    };
+  }
+
+  function send(message) {
+    if (!signedIn || !ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(message);
+    return true;
+  }
+
+  function buzz() {
+    if (navigator.vibrate) navigator.vibrate(12);
+  }
+
+  // Phones drop the socket when the screen locks; reconnect the moment we're back.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (screenWanted) send("screen off"); // nobody is looking: stop the frames
+    } else {
+      connect();
+      askForScreen();
+    }
+  });
+
+  /* ---------- Tabs ---------- */
+
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      for (const t of tabs) {
+        const selected = t === tab;
+        t.setAttribute("aria-selected", selected);
+        document.getElementById(t.getAttribute("aria-controls")).hidden = !selected;
+      }
+      screenTabChanged(tab.id === "tab-screen");
+    });
+  }
+
+  /* ---------- Buttons (media keys and keyboard shortcuts) ---------- */
+
+  remote.addEventListener("click", (e) => {
+    const button = e.target.closest("button[data-action]");
+    if (!button) return;
+    if (button.dataset.action === "altf4") askBeforeClosing();
+    else if (send(button.dataset.action)) buzz();
+  });
+
+  // Alt+F4 closes whatever is in focus on the laptop, so ask first.
+  const closeDialog = document.getElementById("confirm-close");
+
+  function askBeforeClosing() {
+    if (!closeDialog.showModal) { // very old browsers
+      if (confirm("Close the window that is in focus on the laptop?") && send("altf4")) buzz();
+      return;
+    }
+    closeDialog.returnValue = ""; // forget the answer from last time
+    closeDialog.showModal();
+  }
+  closeDialog.addEventListener("close", () => {
+    if (closeDialog.returnValue === "close" && send("altf4")) buzz();
+  });
+
+  /* ---------- Keyboard tab ---------- */
+
+  const typeForm = document.getElementById("type-form");
+  const typeInput = document.getElementById("type-input");
+
+  typeForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    // The text is only cleared once it has gone out, so nothing typed while
+    // disconnected is lost.
+    if (typeInput.value && send("t " + typeInput.value)) {
+      typeInput.value = "";
+      buzz();
+    }
+    typeInput.focus();
+  });
+
+  // Tapping a button would normally take focus off the text box and close the
+  // phone's keyboard. Keep it where it is.
+  document.getElementById("panel-keyboard").addEventListener("mousedown", (e) => {
+    if (e.target.closest("button")) e.preventDefault();
+  });
+
+  /* ---------- Touchpad tab ---------- */
+
+  const TAP_SLOP = 8;       // px a finger may wander and still count as a tap
+  const TAP_MS = 350;       // longest press that still counts as a tap
+  const HOLD_MS = 500;      // keep a finger still this long to hold the mouse button down
+  const SCROLL_SCALE = 3;   // wheel units per px of two-finger drag (120 = one notch)
+
+  // Sensitivity slider, remembered on this phone.
+  const slider = document.getElementById("sensitivity");
+  const sliderValue = document.getElementById("sensitivity-value");
+  let sensitivity = 2;
+
+  function setSensitivity(value, save) {
+    sensitivity = Math.min(5, Math.max(0.5, Number(value) || 2));
+    slider.value = sensitivity;
+    sliderValue.textContent = sensitivity.toFixed(1) + "×";
+    if (save) {
+      try { localStorage.setItem("sensitivity", sensitivity); } catch {}
+    }
+  }
+  let saved = null;
+  try { saved = localStorage.getItem("sensitivity"); } catch {}
+  setSensitivity(saved, false);
+  slider.addEventListener("input", () => setSensitivity(slider.value, true));
+
+  // Throttling: touchmove can fire faster than the screen refreshes, so movement
+  // is added up here and sent at most once per frame. Nothing is dropped, it is
+  // merged. If the network falls behind we keep merging instead of queueing
+  // stale moves, so the pointer never lags behind the finger.
+  let pendingX = 0, pendingY = 0, pendingScroll = 0;
+  let frameQueued = false;
+
+  function queueFlush() {
+    if (frameQueued) return;
+    frameQueued = true;
+    requestAnimationFrame(() => flush(false));
+  }
+
+  function flush(now) {
+    frameQueued = false;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      pendingX = pendingY = pendingScroll = 0;
+      return;
+    }
+    if (ws.bufferedAmount > 0 && !now) { queueFlush(); return; }
+
+    // Whole pixels go out now; the fraction is kept so slow drags stay precise.
+    const dx = Math.trunc(pendingX), dy = Math.trunc(pendingY);
+    if (dx || dy) {
+      ws.send(`m ${dx} ${dy}`);
+      pendingX -= dx;
+      pendingY -= dy;
+    }
+    const scroll = Math.trunc(pendingScroll);
+    if (scroll) {
+      ws.send(`s ${scroll}`);
+      pendingScroll -= scroll;
+    }
+  }
+
+  // Gesture tracking. A gesture runs from the first finger down to the last finger up.
+  const pad = document.getElementById("pad");
+  const fingers = new Map(); // touch id -> { startX, startY, x, y }
+  let gestureStart = 0;
+  let maxFingers = 0;
+  let dragging = false;      // a finger has moved past TAP_SLOP, so this is not a tap
+  let holding = false;       // the laptop's left button is held down (press-and-hold)
+  let holdTimer = null;
+
+  // One finger kept still for HOLD_MS: hold the left button so the next
+  // movement drags whatever is under the pointer.
+  function startHold() {
+    if (fingers.size !== 1 || dragging || !send("down")) return;
+    holding = true;
+    dragging = true; // every movement counts from here, and lifting is not a tap
+    pad.classList.add("holding");
+    if (navigator.vibrate) navigator.vibrate(30);
+  }
+
+  function endHold() {
+    holding = false;
+    pad.classList.remove("holding");
+    flush(true); // deliver the last bit of movement before letting go
+    send("up");
+  }
+
+  pad.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    if (fingers.size === 0) {
+      gestureStart = e.timeStamp;
+      maxFingers = 0;
+      dragging = false;
+      pendingX = pendingY = pendingScroll = 0;
+      pad.classList.add("touching");
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(startHold, HOLD_MS);
+    }
+    for (const t of e.changedTouches) {
+      fingers.set(t.identifier, { startX: t.clientX, startY: t.clientY, x: t.clientX, y: t.clientY });
+    }
+    maxFingers = Math.max(maxFingers, fingers.size);
+    if (fingers.size > 1) clearTimeout(holdTimer); // holding is a one-finger gesture
+  }, { passive: false });
+
+  pad.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    let dx = 0, dy = 0;
+    for (const t of e.changedTouches) {
+      const f = fingers.get(t.identifier);
+      if (!f) continue;
+      dx += t.clientX - f.x;
+      dy += t.clientY - f.y;
+      f.x = t.clientX;
+      f.y = t.clientY;
+      if (Math.hypot(f.x - f.startX, f.y - f.startY) > TAP_SLOP) dragging = true;
+    }
+    // Until a finger leaves the tap zone nothing moves, so a tap clicks exactly
+    // where the pointer already is.
+    if (!dragging) return;
+    if (!holding) clearTimeout(holdTimer); // moved before the hold kicked in: plain pointer move
+
+    if (fingers.size === 1 && (holding || maxFingers === 1)) {
+      pendingX += dx * sensitivity;
+      pendingY += dy * sensitivity;
+    } else if (fingers.size === 2 && !holding) {
+      // Average of the two fingers. Content follows the fingers, like on a phone.
+      pendingScroll += (dy / 2) * SCROLL_SCALE;
+    }
+    queueFlush();
+  }, { passive: false });
+
+  function liftFingers(e, cancelled) {
+    e.preventDefault();
+    for (const t of e.changedTouches) fingers.delete(t.identifier);
+    if (fingers.size > 0) return;
+
+    clearTimeout(holdTimer);
+    pad.classList.remove("touching");
+    if (holding) { endHold(); return; }
+    const wasTap = !cancelled && !dragging && e.timeStamp - gestureStart < TAP_MS;
+    if (!wasTap) return;
+    if (maxFingers === 1 && send("click")) buzz();
+    else if (maxFingers === 2 && send("rclick")) buzz();
+  }
+  pad.addEventListener("touchend", (e) => liftFingers(e, false), { passive: false });
+  pad.addEventListener("touchcancel", (e) => liftFingers(e, true), { passive: false });
+
+  /* ---------- Screen tab ---------- */
+
+  const LONG_PRESS_MS = 500;  // hold a finger still this long for a right click
+  const MAX_ZOOM = 6;
+
+  const screenView = document.getElementById("screen-view");
+  const screenImage = document.getElementById("screen-image");
+  const screenNote = document.getElementById("screen-note");
+  const screenNoteText = document.getElementById("screen-note-text");
+  const screenRetry = document.getElementById("screen-retry");
+  const screenRate = document.getElementById("screen-rate");
+  const monitorPick = document.getElementById("screen-monitor");
+  const fpsPick = document.getElementById("screen-fps");
+  const qualityPick = document.getElementById("screen-quality");
+
+  let screenWanted = false;   // the Screen tab is the one showing
+  let frameUrl = null;
+  let framesThisSecond = 0;
+  let zoom = 1, panX = 0, panY = 0; // on this phone only; nothing changes on the laptop
+
+  // Frame rate and quality are remembered on this phone.
+  for (const [pick, key] of [[fpsPick, "screen-fps"], [qualityPick, "screen-quality"]]) {
+    try {
+      const saved = localStorage.getItem(key);
+      if ([...pick.options].some((o) => o.value === saved)) pick.value = saved;
+    } catch {}
+    pick.addEventListener("change", () => {
+      try { localStorage.setItem(key, pick.value); } catch {}
+      askForScreen();
+    });
+  }
+  monitorPick.addEventListener("change", () => { resetZoom(); askForScreen(); });
+  screenRetry.addEventListener("click", askForScreen);
+
+  function showScreenNote(text, canRetry) {
+    screenNoteText.textContent = text;
+    screenRetry.hidden = !canRetry;
+    screenNote.hidden = false;
+    screenRate.textContent = "";
+  }
+
+  function dropFrame() {
+    screenImage.hidden = true;
+    screenImage.removeAttribute("src");
+    if (frameUrl) URL.revokeObjectURL(frameUrl);
+    frameUrl = null;
+    resetZoom();
+  }
+
+  // Frames are only sent while this tab is open and the page is on screen.
+  function askForScreen() {
+    if (!screenWanted || document.hidden) return;
+    const sent = send(`screen on ${fpsPick.value} ${qualityPick.value} ${monitorPick.value || 1}`);
+    if (!sent) showScreenNote("Not connected to the laptop.", false);
+    else if (screenImage.hidden) showScreenNote("Asking the laptop…", false);
+  }
+
+  function screenTabChanged(open) {
+    remote.classList.toggle("wide", open);
+    if (open === screenWanted) return;
+    screenWanted = open;
+    if (open) {
+      askForScreen();
+    } else {
+      send("screen off");
+      dropFrame();
+    }
+  }
+
+  // Everything the laptop sends once this phone is signed in.
+  function fromLaptop(data) {
+    if (typeof data !== "string") { showFrame(data); return; }
+    let message = {};
+    try { message = JSON.parse(data); } catch {}
+    if (message.screen === "waiting") {
+      showScreenNote("Waiting for you to click Allow in the Phone Remote window on the laptop.", false);
+    } else if (message.screen === "denied") {
+      dropFrame();
+      showScreenNote("Screen sharing was not allowed on the laptop.", true);
+    } else if (message.screen === "stopped") {
+      dropFrame();
+      showScreenNote("Screen sharing was stopped on the laptop.", true);
+    } else if (message.screen === "on") {
+      if (monitorPick.options.length !== message.monitors.length) {
+        monitorPick.replaceChildren(...message.monitors.map(
+          (m) => new Option(`Screen ${m.id}`, m.id)));
+      }
+      monitorPick.value = message.monitor;
+      monitorPick.hidden = message.monitors.length < 2; // a picker only if there is a choice
+    }
+  }
+
+  function showFrame(blob) {
+    if (!screenWanted) return;
+    const url = URL.createObjectURL(blob);
+    // Telling the laptop "shown" is what lets it send the next frame.
+    screenImage.onload = () => {
+      if (frameUrl) URL.revokeObjectURL(frameUrl);
+      frameUrl = url;
+      framesThisSecond++;
+      send("f");
+    };
+    screenImage.onerror = () => send("f");
+    screenImage.hidden = false;
+    screenNote.hidden = true;
+    screenImage.src = url;
+  }
+
+  setInterval(() => {
+    if (screenWanted && !screenImage.hidden) screenRate.textContent = `${framesThisSecond} fps`;
+    framesThisSecond = 0;
+  }, 1000);
+
+  // Zoom and pan move the picture inside its frame on the phone.
+  function applyZoom() {
+    const viewW = screenView.clientWidth, viewH = screenView.clientHeight;
+    const baseX = screenImage.offsetLeft, baseY = screenImage.offsetTop;
+    const w = screenImage.offsetWidth * zoom, h = screenImage.offsetHeight * zoom;
+    // Smaller than the frame: centred. Larger: it may slide, but never leaves a gap.
+    const left = w <= viewW ? (viewW - w) / 2 : Math.min(0, Math.max(baseX + panX, viewW - w));
+    const top = h <= viewH ? (viewH - h) / 2 : Math.min(0, Math.max(baseY + panY, viewH - h));
+    panX = left - baseX;
+    panY = top - baseY;
+    screenImage.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+  }
+
+  function resetZoom() {
+    zoom = 1;
+    panX = panY = 0;
+    screenImage.style.transform = "";
+  }
+  window.addEventListener("resize", () => { if (screenWanted) applyZoom(); });
+
+  // Which spot of the laptop's screen is under this point of the phone's screen?
+  // Answered as 0-10000 across and down the picture, so it does not matter how
+  // big the picture is drawn, how far it is zoomed, or what scaling Windows uses.
+  function screenPoint(x, y) {
+    if (screenImage.hidden) return null;
+    const box = screenImage.getBoundingClientRect(); // where the picture really is, zoom included
+    if (!box.width || !box.height) return null;
+    const across = (x - box.left) / box.width, down = (y - box.top) / box.height;
+    if (across < 0 || across > 1 || down < 0 || down > 1) return null;
+    return `${Math.round(across * 10000)} ${Math.round(down * 10000)}`;
+  }
+
+  const screenFingers = new Map(); // touch id -> { startX, startY, x, y }
+  // What the fingers are doing: "tap" (one finger, not moved yet), "pan",
+  // "two" (two fingers, not decided yet), "zoom", "scroll", or "over".
+  let screenGesture = null;
+  let pressTimer = null;
+  let twoStart = null;
+  let lastScrollY = 0;
+  let screenScroll = 0, scrollPoint = null, scrollQueued = false;
+
+  function twoFingers() {
+    const [a, b] = [...screenFingers.values()];
+    return { spread: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+
+  function sendScreenScroll() {
+    scrollQueued = false;
+    const amount = Math.trunc(screenScroll);
+    if (!amount || !scrollPoint) return;
+    if (send(`ss ${scrollPoint} ${amount}`)) screenScroll -= amount;
+  }
+
+  screenView.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      screenFingers.set(t.identifier, { startX: t.clientX, startY: t.clientY, x: t.clientX, y: t.clientY });
+    }
+    clearTimeout(pressTimer);
+    if (screenFingers.size === 1) {
+      screenGesture = "tap";
+      // Still there after half a second without moving: right click, on the spot.
+      pressTimer = setTimeout(() => {
+        if (screenGesture !== "tap") return;
+        screenGesture = "over";
+        const [finger] = [...screenFingers.values()];
+        const point = finger && screenPoint(finger.x, finger.y);
+        if (point && send(`sr ${point}`) && navigator.vibrate) navigator.vibrate(30);
+      }, LONG_PRESS_MS);
+    } else if (screenFingers.size === 2 && screenGesture !== "over") {
+      screenGesture = "two";
+      twoStart = { ...twoFingers(), zoom, panX, panY };
+      screenScroll = 0;
+    } else {
+      screenGesture = "over";
+    }
+  }, { passive: false });
+
+  screenView.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    let dx = 0, dy = 0, moved = false;
+    for (const t of e.changedTouches) {
+      const f = screenFingers.get(t.identifier);
+      if (!f) continue;
+      dx += t.clientX - f.x;
+      dy += t.clientY - f.y;
+      f.x = t.clientX;
+      f.y = t.clientY;
+      if (Math.hypot(f.x - f.startX, f.y - f.startY) > TAP_SLOP) moved = true;
+    }
+
+    if (screenGesture === "tap" && moved) {
+      clearTimeout(pressTimer);
+      screenGesture = "pan";
+    }
+    if (screenGesture === "pan") { // slide a zoomed picture around
+      panX += dx;
+      panY += dy;
+      applyZoom();
+    }
+
+    if (screenGesture === "two") {
+      // Fingers moving apart or together: zoom. Moving the same way: scroll.
+      const now = twoFingers();
+      const spreadChange = Math.abs(now.spread - twoStart.spread);
+      const travel = Math.hypot(now.x - twoStart.x, now.y - twoStart.y);
+      if (Math.max(spreadChange, travel) > 10) {
+        screenGesture = spreadChange > travel ? "zoom" : "scroll";
+        lastScrollY = now.y;
+        // Scroll whatever was under the fingers when they first touched.
+        scrollPoint = screenPoint(twoStart.x, twoStart.y);
+      }
+    }
+    if (screenGesture === "zoom") {
+      const now = twoFingers();
+      const view = screenView.getBoundingClientRect();
+      const baseX = view.left + screenImage.offsetLeft, baseY = view.top + screenImage.offsetTop;
+      // The spot of the picture that was between the fingers stays between them.
+      const spotX = (twoStart.x - baseX - twoStart.panX) / twoStart.zoom;
+      const spotY = (twoStart.y - baseY - twoStart.panY) / twoStart.zoom;
+      zoom = Math.min(MAX_ZOOM, Math.max(1, twoStart.zoom * now.spread / twoStart.spread));
+      panX = now.x - baseX - spotX * zoom;
+      panY = now.y - baseY - spotY * zoom;
+      applyZoom();
+    }
+    if (screenGesture === "scroll") {
+      const now = twoFingers();
+      screenScroll += (now.y - lastScrollY) * SCROLL_SCALE; // content follows the fingers
+      lastScrollY = now.y;
+      if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(sendScreenScroll); }
+    }
+  }, { passive: false });
+
+  function liftScreenFingers(e, cancelled) {
+    e.preventDefault();
+    let lifted = null;
+    for (const t of e.changedTouches) {
+      lifted = screenFingers.get(t.identifier) || lifted;
+      screenFingers.delete(t.identifier);
+    }
+    if (screenFingers.size > 0) {
+      screenGesture = "over"; // one of several fingers lifted: the gesture is finished
+      return;
+    }
+    clearTimeout(pressTimer);
+    if (screenGesture === "tap" && !cancelled && lifted) {
+      const point = screenPoint(lifted.x, lifted.y); // left click exactly there
+      if (point && send(`sc ${point}`)) buzz();
+    }
+    screenGesture = null;
+  }
+  screenView.addEventListener("touchend", (e) => liftScreenFingers(e, false), { passive: false });
+  screenView.addEventListener("touchcancel", (e) => liftScreenFingers(e, true), { passive: false });
+
+  connect();
+</script>
+</body>
+</html>
