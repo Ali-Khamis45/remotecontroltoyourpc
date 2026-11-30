@@ -192,6 +192,7 @@ class WebServer:
         self.ip = None
         self.uvicorn = None
         self.thread = None
+        self.announcing = None
 
     def serve_on(self, ip: str | None) -> None:
         if ip == self.ip:
@@ -204,8 +205,14 @@ class WebServer:
         self.uvicorn = uvicorn.Server(server.uvicorn_config(ip, log_config=None))
         self.thread = threading.Thread(target=self.uvicorn.run, daemon=True)
         self.thread.start()
+        # Keep telling the network where this PC is, so phones can find it.
+        self.announcing = threading.Event()
+        threading.Thread(target=server.keep_findable, args=(ip, self.announcing), daemon=True).start()
 
     def stop(self) -> None:
+        if self.announcing:
+            self.announcing.set()
+            self.announcing = None
         if self.uvicorn:
             self.uvicorn.should_exit = True
             self.thread.join(timeout=6)
@@ -233,6 +240,7 @@ class Window:
         root.title(APP_NAME)
         root.configure(bg=BODY, padx=24, pady=20)
         root.resizable(False, False)
+        root.protocol("WM_DELETE_WINDOW", self.close)
 
         # Across the top, only while a phone is asking to see the screen or is seeing it.
         self.banner = tk.Frame(root, bg=SHARING, padx=14, pady=10)
@@ -289,6 +297,16 @@ class Window:
         label(right, f"Version {server.__version__}", 8, KEY_TOP, anchor="w", pady=(6, 0))
 
         self.refresh()
+
+    def close(self) -> None:
+        """Closing the window turns everything off, in order, and leaves nothing
+        running: no screen sharing, no held mouse button, no open port."""
+        self.root.withdraw()  # disappear at once; the rest takes a moment
+        for share in list(server.shares.values()):
+            share.stop()
+        server.hold_mouse(False)  # in case a phone was in the middle of a drag
+        self.web.stop()  # says goodbye to connected phones, then frees the port
+        self.root.destroy()
 
     def toggle_startup(self) -> None:
         try:

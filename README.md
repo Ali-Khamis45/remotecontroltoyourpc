@@ -153,6 +153,7 @@ Not included: there is no sound, and there is no dragging on this tab (use the T
 ## Networks
 
 - The program listens only on the PC's own address on the local network (starting with `192.168.`, `10.` or `172.16`–`172.31`). It never listens on every adapter at once, and it does not start on any other kind of address. It cannot be reached from the internet unless you deliberately forward the port in your router, which you should not do.
+- While it runs, the program announces the PC on the local network once a second (one tiny packet asking where the router is). This lets phones find the PC even when its Wi-Fi card does not hear them asking.
 - When the PC changes network, the program follows. If there is no suitable network, the window says "Waiting for Wi-Fi…" and nothing is served.
 - If Windows marks the current network as **Public**, the window shows a red warning. The remote still works, because many home networks are marked Public by default. For your home Wi-Fi, change it in Windows Settings > Network & internet > Wi-Fi > your network > Private network.
 - A phone's pairing belongs to the address it paired at. If your router gives the PC a different address, the phone has to accept the certificate and pair again. To avoid this, give the PC a fixed address in your router's settings (often called "DHCP reservation").
@@ -174,6 +175,7 @@ Look at the PC window first. Under the checkboxes it says what the last phone di
 | *phone* wants to see this laptop's screen (yellow bar) | A phone opened the Screen tab | Click Allow or Don't allow |
 | Nothing | The phone's request never reached the PC | See below |
 
+- **The phone says "This site can't be reached" with `ERR_ADDRESS_UNREACHABLE`.** The phone cannot find the PC on the network at all. Check that the phone is on the same Wi-Fi as the PC and not on mobile data, a guest network or a VPN. If it is, the PC's Wi-Fi card may be missing the phone's "who has this address?" question, which some cards do while saving power. Phone Remote works around this by announcing the PC on the network once a second while it runs, so make sure you have version 1.1.1 or newer, wait a few seconds, and reload the page on the phone. Updating the PC's Wi-Fi driver fixes the cause.
 - **Nothing reaches the PC.** Check that both devices are on the same Wi-Fi (not a guest network, and the phone is not on mobile data), and that the address was typed correctly. Then check the firewall: Windows Security > Firewall & network protection > Allow an app through firewall, find Phone Remote and tick both Private and Public. Some routers have "client isolation" or "AP isolation", which stops devices on the Wi-Fi from seeing each other; turn it off. On Android, check that Chrome may reach devices on your network (Settings > Apps > Chrome > Permissions).
 - **The firewall question never appeared, or you said no.** It is asked again the next time the program starts. Or add it by hand as described above.
 - **"Phone Remote is already running".** A copy is already open, possibly minimised on the taskbar.

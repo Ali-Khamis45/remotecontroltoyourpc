@@ -55,7 +55,7 @@ from fastapi.responses import FileResponse, RedirectResponse  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
 from uvicorn.protocols.http.h11_impl import H11Protocol  # noqa: E402
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 PORT = 8765
 PAGE = Path(__file__).parent / "index.html"
@@ -395,6 +395,45 @@ def lan_address() -> str | None:
     if any(ip in network for network in PRIVATE_NETWORKS):
         return str(ip)
     return None
+
+
+class _Route(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_ulong) for name in (
+        "dest", "mask", "policy", "next_hop", "interface", "type", "proto", "age",
+        "next_hop_as", "metric1", "metric2", "metric3", "metric4", "metric5")]
+
+
+def _as_number(ip: str) -> int:
+    """An address the way the Windows network functions want it."""
+    return int.from_bytes(ipaddress.ip_address(ip).packed, "little")
+
+
+def keep_findable(ip: str, stop: threading.Event) -> None:
+    """Announce this PC on the network once a second, until told to stop.
+
+    A phone that has not talked to this PC yet finds it by asking the whole
+    network "who has this address?". Some Wi-Fi cards and routers do not pass
+    that question on to the PC (power saving is a common reason). The PC then
+    never answers, and the phone reports "address unreachable" even though
+    everything is set up correctly.
+
+    So the PC speaks first. Once a second it asks the network where the router
+    is. That question is heard by every device and carries this PC's own
+    address, which is all a waiting phone needs. It is one tiny packet a second.
+    """
+    if LOCAL_ONLY:
+        return
+    iphlpapi = ctypes.windll.iphlpapi
+    me = _as_number(ip)
+    # If the router cannot be worked out, ask about a neighbouring address instead.
+    spare = str(ipaddress.ip_address(ip) + (-1 if ip.endswith(".254") else 1))
+    found = ctypes.create_string_buffer(6)
+    while not stop.wait(1.0):
+        route = _Route()
+        known = iphlpapi.GetBestRoute(_as_number("8.8.8.8"), me, ctypes.byref(route)) == 0
+        target = route.next_hop if known and route.next_hop else _as_number(spare)
+        size = ctypes.c_ulong(6)
+        iphlpapi.SendARP(target, me, found, ctypes.byref(size))
 
 
 def network_info(ip: str) -> dict | None:
@@ -1006,5 +1045,6 @@ if __name__ == "__main__":
         print(f"\nWARNING: Windows marks '{network['name']}' as a Public network. "
               "Only use the remote on a network you trust.")
     on_secrets_changed = lambda: print_banner(address)  # noqa: E731 - show the new PIN / QR code
+    threading.Thread(target=keep_findable, args=(address, threading.Event()), daemon=True).start()
     print_banner(address)
     uvicorn.Server(uvicorn_config(address, log_level="warning")).run()
